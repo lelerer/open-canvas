@@ -144,10 +144,10 @@ export const IV_CATALOG: IvFactor[] = [
     // Always offered as an IV; Sim2Real designs can't manipulate it, which is
     // flagged as a warning in the editor rather than hidden from the dropdown.
     unsupportedAgents: ["Sim2Real"],
-    // CoAX supports only the local family; CoXAM supports all six.
+    // CoAX supports only the local family; CoXAM only the global family.
     levelsByAgent: {
       CoAX: ["None", "Attribution", "Importance"],
-      CoXAM: ["None", "Attribution", "Importance", "Decision Tree", "Logistic Regression", "Hybrid"],
+      CoXAM: ["Decision Tree", "Logistic Regression", "Hybrid"],
     },
   },
   {

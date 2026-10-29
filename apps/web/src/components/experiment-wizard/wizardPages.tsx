@@ -21,7 +21,7 @@ import {
   formOf, namespaceOf, elementsOf, instanceRangeFor, testInstanceHint, defaultSim2realInstanceIds,
   apparatusForTrial, trialStudyUrl, trialShowedXai,
   studyNaturalSize, hasXaiPropertyIv, xaiPropertyModelConflict,
-  sim2realPropertyOf, unsupportedIvLevels, ivFactorUnsupportedByAgent,
+  sim2realPropertyOf, unsupportedIvLevels, ivFactorUnsupportedByAgent, datasetUnsupportedByAgent,
 } from "./questions";
 import { buildExportJson, downloadFile } from "./wizardReview";
 import {
@@ -678,6 +678,8 @@ export function UserModelBody({ answers, setAnswer }: { answers: Answers; setAns
                 return bad.length ? `${label}: ${bad.join(", ")}` : "";
               })
               .filter(Boolean);
+            const ds = (a.ds_dataset || "").trim();
+            if (ds && datasetUnsupportedByAgent(ds, agentOfModel)) conflicts.push(`the ${ds} dataset`);
             return conflicts.length ? (
               <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                 {agentOfModel} does not support {conflicts.join(" · ")} from your Study Design — adjust the IVs there or pick the other model.

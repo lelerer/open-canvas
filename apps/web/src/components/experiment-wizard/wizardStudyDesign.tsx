@@ -7,7 +7,7 @@ import { ACCENT, SERIF, COMMON_VAR_TYPES, InfoTip, DocLabel, DocSelect, TextInpu
 import {
   Answers, IvEntry, IvFactor, IV_CATALOG, IV_GROUP_ORDER, ivFactorsForAgent, ivLevelsFor,
   ALLOC_OPTIONS, BALANCING_METHODS, parseIvs, totalCells, betweenCells, validateParticipants,
-  participantGroups, withinCoverage, unsupportedIvLevels, ivFactorUnsupportedByAgent,
+  participantGroups, withinCoverage, ivFactorUnsupportedByAgent,
   DATASET_OPTIONS, DV_CATALOG, DV_GROUP_ORDER, DvEntry, parseDvs, Variable, parseVars,
   ivAgentFor, cogParamType, cogParamRange,
   hasXaiPropertyIv, dvUnsupportedByAgent, datasetUnsupportedByAgent,
@@ -357,9 +357,9 @@ export function DatasetPicker({ answers, setAnswer }: { answers: Answers; setAns
         </optgroup>
       </select>
       <p className="mt-1.5 text-xs text-neutral-400">Pick one of the built-in datasets.</p>
-      {ds && datasetUnsupportedByAgent(ds, agent) ? (
+      {ds && modelKnown && datasetUnsupportedByAgent(ds, agent) ? (
         <p className="mt-1.5 text-xs font-medium text-amber-700">
-          {agent}{modelKnown ? "" : " (the default model)"} does not support the {ds} dataset — pick a different dataset, or switch the model on the User Model page.
+          {agent} does not support the {ds} dataset — pick a different dataset, or switch the model on the User Model page.
         </p>
       ) : null}
     </div>
@@ -450,13 +450,16 @@ export function IvLevelEditor({ factor, entry, agent, onPatch, answers }: { fact
     ...levels, // keep any already-selected value visible even if not in the base list
   ]));
 
-  // Flag mismatches with the chosen model/framework. Level checks also run
-  // before a model is chosen (against the default, CoAX), so unsupported picks —
-  // e.g. the Decision Tree / Logistic Regression / Hybrid XAI types or the
-  // Mushroom dataset, neither supported by CoAX — are flagged immediately.
+  // Flag an IV the chosen model can't run at all. Unsupported levels are flagged
+  // on the User Model page, where the model is picked.
   const modelKnown = !!(((answers?.sd_iv_agent || "").trim()) || ((answers?.user_model || "").trim()));
   const factorUnsupported = modelKnown && ivFactorUnsupportedByAgent(entry, agent);
-  const unsupported = !factorUnsupported ? unsupportedIvLevels(entry, agent) : [];
+
+  // XAI types from both rows are simulated by different cognitive models; say
+  // which conditions each picked type is compared against.
+  const joinAnd = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
+  const familyPicks = xaiTypeRows ? xaiTypeRows.slice(0, 2).map((row) => ({ on: row.filter((l) => levels.includes(l)), rest: row.filter((l) => !levels.includes(l)) })) : [];
+  const mixedFamilies = familyPicks.length === 2 && familyPicks.every((f) => f.on.length);
 
   return (
     <div className="mt-2" style={{ fontFamily: "ui-sans-serif, system-ui" }}>
@@ -487,9 +490,10 @@ export function IvLevelEditor({ factor, entry, agent, onPatch, answers }: { fact
         <p className="mt-2 text-xs font-medium text-amber-700">
           {agent} does not support the {factor.label} IV — pick a different IV, or switch the model on the User Model page.
         </p>
-      ) : unsupported.length ? (
-        <p className="mt-2 text-xs font-medium text-amber-700">
-          {agent}{modelKnown ? "" : " (the default model)"} does not support: {unsupported.join(", ")}. Choose levels supported by {agent}, or switch the model on the User Model page.
+      ) : mixedFamilies ? (
+        <p className="mt-2 text-xs text-neutral-500">
+          The interpretability of {joinAnd(familyPicks.map((f) => joinAnd(f.on)))} will be simulated by different cognitive models.
+          {familyPicks.filter((f) => f.rest.length).map((f) => ` For ${joinAnd(f.on)}, the other comparative conditions are ${joinAnd(f.rest)}.`).join("")}
         </p>
       ) : null}
 
