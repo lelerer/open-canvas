@@ -1002,7 +1002,7 @@ export function conditionLabelOf(rows: ResultRow[]): string {
 }
 
 // Column names below are the ones a real run emits (agent_prediction,
-// ai_prediction, prob_correct, cognitive_correct_vs_ai, pred_time, instanceId,
+// ai_prediction, prob_correct, simulation_correctness_vs_ai, pred_time, instanceId,
 // …); the extra spellings are fallbacks for the other participant runners,
 // whose rows are shaped by their own study code.
 export function trialViewOf(row: ResultRow): TrialView {
@@ -1048,7 +1048,7 @@ export function trialViewOf(row: ResultRow): TrialView {
     answerKind: row.agent_response_increases !== undefined || row.ground_truth_increases !== undefined ? "direction" : "class",
     probCorrect: asConfidence(pick(row, ["prob_correct", "p_correct"])),
     matchesAi: (() => {
-      const v = pick(row, ["cognitive_correct_vs_ai", "agrees_with_ai", "matches_ai", "counterfactual_correct"]);
+      const v = pick(row, ["simulation_correctness_vs_ai", "cognitive_correct_vs_ai", "agrees_with_ai", "matches_ai", "counterfactual_correct"]);
       if (typeof v === "boolean") return v;
       if (v === undefined) return null;
       const s = String(v).toLowerCase();
