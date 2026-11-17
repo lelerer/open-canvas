@@ -1061,7 +1061,7 @@ export function trialViewOf(row: ResultRow): TrialView {
 
 /* ------------------------------ the pipeline ------------------------------ */
 
-export type SimulationMode = "auto" | "trial_by_trial" | "participant_by_participant" | "whole_condition" | "whole_experiment";
+export type SimulationMode = "auto" | "trial_by_trial" | "participant_by_participant" | "whole_condition" | "fixed_parameter_set" | "whole_experiment";
 
 export interface SimulateOptions {
   mode?: SimulationMode;
@@ -1105,7 +1105,7 @@ export function simulateOptionsFor(
   userModel: string,
   hasXaiPropertyIv: boolean,
   cogConfig: Record<string, string>,
-  mode: SimulationMode = "whole_experiment",
+  mode: SimulationMode = "fixed_parameter_set",
   paramRanges: Record<string, [number, number]> = {}
 ): { framework: StudyFramework; options: SimulateOptions; warning?: string } {
   const framework = frameworkFor(userModel, hasXaiPropertyIv);
