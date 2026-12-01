@@ -21,7 +21,7 @@ import {
   formOf, namespaceOf, elementsOf, instanceRangeFor, testInstanceHint, defaultSim2realInstanceIds,
   apparatusForTrial, trialStudyUrl, trialShowedXai,
   studyNaturalSize, hasXaiPropertyIv, xaiPropertyModelConflict,
-  sim2realPropertyOf, unsupportedIvLevels, ivFactorUnsupportedByAgent, datasetUnsupportedByAgent,
+  sim2realPropertyOf, COAX_DATASET_METHOD, localExpMethodOf, unsupportedIvLevels, ivFactorUnsupportedByAgent, datasetUnsupportedByAgent,
 } from "./questions";
 import { buildExportJson, downloadFile } from "./wizardReview";
 import {
@@ -362,6 +362,11 @@ export function ApparatusBody({ page, answers, setAnswer }: { page: Page; answer
                                   </select>
                                 </ParamField>
                               </>
+                            ) : ns === "local" && COAX_DATASET_METHOD[p.appId || "wine_quality"] ? (
+                              // The server's CoAX data uses one method per dataset.
+                              <ParamField label="Explanation method">
+                                <div className={cn(pcls, "bg-neutral-50 text-neutral-500")} title={`The ${dsLabel} dataset is simulated with this method`}>{localExpMethodOf(p).toUpperCase()}</div>
+                              </ParamField>
                             ) : ns === "local" ? (
                               <ParamField label="Explanation method">
                                 <select value={p.expMethod === "lime" ? "lime" : "shap"} onChange={(ev) => setParam(e, "expMethod", ev.target.value)} className={pcls}>

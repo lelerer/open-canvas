@@ -1135,6 +1135,19 @@ export const STUDY_DATASETS: StudyDataset[] = [
 
 export const EXPLANATION_PROPERTIES = ["faithful", "sparse", "robust", "sparse_robust"];
 
+// The server's CoAX data has one explanation method per dataset, so the local
+// interface must show that method or it won't match the simulation.
+export const COAX_DATASET_METHOD: Record<string, "shap" | "lime"> = {
+  adult: "lime",
+  wine_quality: "lime",
+  forest_cover: "shap",
+};
+
+// The explanation method a local (attribution/importance) apparatus shows.
+export function localExpMethodOf(p: Record<string, string>): "shap" | "lime" {
+  return COAX_DATASET_METHOD[p.appId || "wine_quality"] ?? (p.expMethod === "lime" ? "lime" : "shap");
+}
+
 // The property condition of a Sim2Real config. The study.html contract reuses the
 // expMethod param for this (faithful|robust|sparse|sparse_robust, default robust);
 // expProperty is accepted as a legacy key from earlier saved configs.
@@ -1300,7 +1313,7 @@ export function buildStudyUrl(root: string, p: Record<string, string>): string {
   if (ns === "local") {
     // Training trials additionally show the feedback + ground-truth widgets.
     const localEls = training ? Array.from(new Set([...els, "feedback", "ground-truth"])) : els;
-    q.set("expMethod", p.expMethod === "lime" ? "lime" : "shap");
+    q.set("expMethod", localExpMethodOf(p));
     q.set("xaiType", xaiOn ? form : "none");
     if (localEls.length) q.set("widgets", localEls.map((k) => (k === "sliders" ? "simulation" : k)).join(","));
     q.set("showPrediction", has("prediction") ? "1" : "0");
