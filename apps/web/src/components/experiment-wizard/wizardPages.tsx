@@ -389,6 +389,8 @@ export function ApparatusBody({ page, answers, setAnswer }: { page: Page; answer
                                 </select>
                               </ParamField>
                             )}
+                            {/* LR / DT (CoXAM) studies have no training phase. */}
+                            {ns !== "global" ? (
                             <ParamField label={`Train instances (trials) · ${range.min}–${range.max}`}>
                               <input
                                 type="text"
@@ -398,6 +400,7 @@ export function ApparatusBody({ page, answers, setAnswer }: { page: Page; answer
                                 className={pcls}
                               />
                             </ParamField>
+                            ) : null}
                             {/* The test range narrows past whatever the train list has taken. */}
                             <ParamField label={`Test instances (trials) · ${hint.min}–${hint.max}`}>
                               <input
