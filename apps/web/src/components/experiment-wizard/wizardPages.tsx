@@ -21,7 +21,7 @@ import {
   formOf, namespaceOf, elementsOf, instanceRangeFor, testInstanceHint, defaultSim2realInstanceIds,
   apparatusForTrial, trialStudyUrl, trialShowedXai,
   studyNaturalSize, hasXaiPropertyIv, xaiPropertyModelConflict,
-  sim2realPropertyOf, unsupportedIvLevels, ivFactorUnsupportedByAgent,
+  sim2realPropertyOf, COAX_DATASET_METHOD, localExpMethodOf, unsupportedIvLevels, ivFactorUnsupportedByAgent, datasetUnsupportedByAgent,
 } from "./questions";
 import { buildExportJson, downloadFile } from "./wizardReview";
 import {
@@ -362,6 +362,11 @@ export function ApparatusBody({ page, answers, setAnswer }: { page: Page; answer
                                   </select>
                                 </ParamField>
                               </>
+                            ) : ns === "local" && COAX_DATASET_METHOD[p.appId || "wine_quality"] ? (
+                              // The server's CoAX data uses one method per dataset.
+                              <ParamField label="Explanation method">
+                                <div className={cn(pcls, "bg-neutral-50 text-neutral-500")} title={`The ${dsLabel} dataset is simulated with this method`}>{localExpMethodOf(p).toUpperCase()}</div>
+                              </ParamField>
                             ) : ns === "local" ? (
                               <ParamField label="Explanation method">
                                 <select value={p.expMethod === "lime" ? "lime" : "shap"} onChange={(ev) => setParam(e, "expMethod", ev.target.value)} className={pcls}>
@@ -678,6 +683,8 @@ export function UserModelBody({ answers, setAnswer }: { answers: Answers; setAns
                 return bad.length ? `${label}: ${bad.join(", ")}` : "";
               })
               .filter(Boolean);
+            const ds = (a.ds_dataset || "").trim();
+            if (ds && datasetUnsupportedByAgent(ds, agentOfModel)) conflicts.push(`the ${ds} dataset`);
             return conflicts.length ? (
               <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                 {agentOfModel} does not support {conflicts.join(" · ")} from your Study Design — adjust the IVs there or pick the other model.
