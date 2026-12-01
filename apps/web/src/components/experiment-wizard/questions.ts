@@ -173,7 +173,7 @@ export const IV_CATALOG: IvFactor[] = [
   { id: "tested_xai", label: "Tested with XAI", kind: "binary", group: "Explanation (XAI)", def: "Whether a trial shows an explanation or not.", binary: ["With XAI", "Without XAI"], note: "Trial-level randomized, within-subjects." },
 
   { id: "num_attributes", label: "Number of Attributes", kind: "range", group: "Data & Model", def: "How many input features are shown for each instance.", range: { min: 1, max: 10 } },
-  { id: "num_training", label: "Number of Training Instances", kind: "range", group: "Data & Model", def: "How many labelled examples are seen before testing.", range: { min: 1, max: 14 }, note: "CoAX default 10; test set 18." },
+  { id: "num_training", label: "Number of Training Instances", kind: "range", group: "Data & Model", def: "How many labelled examples are seen before testing.", range: { min: 1, max: 14 }, note: "CoAX default 10; test set 18.", unsupportedAgents: ["CoXAM"] },
   {
     id: "dataset",
     label: "Dataset",
@@ -1021,6 +1021,20 @@ export function cogParamSpan(a: Answers, p: CognitiveParam): [number, number] | 
 
 export const DEFAULT_TRAINING_TRIALS = 10;
 export const DEFAULT_TESTING_TRIALS = 20;
+export const DEFAULT_COXAM_TRIALS = 40; // as in the CoXAM paper
+
+// CoXAM's study had no training phase: a forward session (every trial gives
+// feedback) and a counterfactual session. Any global-surrogate design follows it.
+const GLOBAL_XAI_LEVELS = ["Decision Tree", "Logistic Regression", "Hybrid"];
+
+export function hasNoTrainingPhase(a: Answers): boolean {
+  if (effectiveUserModel(a) === "CoXAM") return true;
+  const xai = parseIvs(a).find((iv) => iv.factor === "xai_type");
+  const levels = (xai?.levels ?? "").split("|").map((s) => s.trim());
+  if (levels.some((l) => GLOBAL_XAI_LEVELS.includes(l))) return true;
+  // a fixed (non-IV) explanation chosen on the apparatus page
+  return parseApparatusList(a).some((e) => e.mode === "ours" && namespaceOf(e.params) === "global");
+}
 
 // Trials per participant, split into the training (feedback shown) and testing
 // phases. Designs saved before the split carry a single sd_trials total; those
@@ -1032,6 +1046,11 @@ export function trialSplit(a: Answers): { training: number; testing: number; tot
   };
   const training = num(a.sd_trials_training);
   const testing = num(a.sd_trials_testing);
+  // A saved training count is ignored, not deleted, so switching back to CoAX restores it.
+  if (hasNoTrainingPhase(a)) {
+    const te = testing ?? num(a.sd_trials) ?? DEFAULT_COXAM_TRIALS;
+    return { training: 0, testing: te, total: te };
+  }
   if (training !== null || testing !== null) {
     const tr = training ?? DEFAULT_TRAINING_TRIALS;
     const te = testing ?? DEFAULT_TESTING_TRIALS;
@@ -1110,6 +1129,8 @@ export function instanceIdsOf(params: Record<string, string>): string[] {
 // (sim2real → showFeedback=1; local → feedback/ground-truth widgets + showGroundTruth=1;
 // the global surrogate renderer has no feedback display, so it has no training list).
 export function trainingInstanceIdsOf(params: Record<string, string>): string[] {
+  // Leftover ids in older LR/DT saves are ignored.
+  if (namespaceOf(params) === "global") return [];
   return parseInstanceIds(params.trainingInstanceIds);
 }
 

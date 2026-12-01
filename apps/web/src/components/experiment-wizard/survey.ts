@@ -32,7 +32,7 @@ import {
   STUDY_UI_ROOT, STUDY_PARAM_DEFAULTS, STUDY_DATASETS, buildStudyUrl, studyNaturalSize, namespaceOf,
   formOf, elementsOf, modelNameFor, instanceRangeFor, localExpMethodOf, sim2realPropertyOf,
   apparatusAppIdFor, hasXaiPropertyIv, participantGroups, ParticipantGroup, withinIvs, ivLevelList,
-  trialSplit, parseProcSteps, ProcStep, slugId,
+  trialSplit, hasNoTrainingPhase, parseProcSteps, ProcStep, slugId,
 } from "./questions";
 
 /* ----------------------------- Survey model ----------------------------- */
@@ -207,7 +207,7 @@ interface CellConfig {
   trainIds: string[];
   testIds: string[];
   test2Ids: string[]; // without-XAI testing ids when Tested with XAI is within-subjects
-  urls: Record<"train_noxai" | "train_xai" | "feedback" | "test" | "test_noxai" | "tutorial" | "tutorial_basic", string>;
+  urls: Record<"train_noxai" | "train_xai" | "feedback" | "feedback_noxai" | "test" | "test_noxai" | "tutorial" | "tutorial_basic", string>;
   natural: { w: number; h: number };
 }
 
@@ -241,7 +241,9 @@ function cellConfig(
       els = els.filter((k) => k !== "prediction");
       if (opts.prediction) els.push("prediction");
       if (opts.tutorial) els.push("tutorial");
-      return buildStudyUrl(STUDY_UI_ROOT, { ...p, form, elements: els.join(",") || "instance", instanceId: ID_TOKEN, trainingMode: opts.training ? "1" : "0" });
+      // The LR/DT renderer shows the explanation's own prediction unless told not
+      // to — only pages that reveal the AI's answer may show it.
+      return buildStudyUrl(STUDY_UI_ROOT, { ...p, form, elements: els.join(",") || "instance", instanceId: ID_TOKEN, trainingMode: opts.training ? "1" : "0", showExplanationPrediction: opts.prediction ? "1" : "0" });
     }).join("||");
   };
 
@@ -261,6 +263,7 @@ function cellConfig(
       train_noxai: url({ xai: false, prediction: false, training: false }),
       train_xai: url({ xai: true, prediction: false, training: false }),
       feedback: url({ xai: true, prediction: true, training: true }),
+      feedback_noxai: url({ xai: false, prediction: true, training: true }),
       test: url({ xai: testXai, prediction: false, training: false }),
       test_noxai: url({ xai: false, prediction: false, training: false }),
       tutorial: url({ xai: true, prediction: true, training: false, tutorial: true }),
@@ -287,7 +290,7 @@ const RUNTIME_JS = `  if (!window.__xkLog) {
       try { log = JSON.parse(ED.getEmbeddedData('trial_log') || '[]'); } catch (e) { log = []; }
       if (window.__xkTrialLog && window.__xkTrialLog.length > log.length) log = window.__xkTrialLog;
       log.push({ segment: t.segment, phase: t.phase, page: t.page, row: t.row, instanceId: t.instanceId, xai: t.xai, variant: t.variant,
-        answer: answer, ai: t.ai, ms: Date.now() - (t.t0 || Date.now()), cf: t.cf, dt: t.dt });
+        testedXai: t.testedXai, answer: answer, ai: t.ai, ms: Date.now() - (t.t0 || Date.now()), cf: t.cf, dt: t.dt });
       window.__xkTrialLog = log;
       ED.setEmbeddedData('trial_log', JSON.stringify(log));
     };
@@ -303,7 +306,10 @@ const RUNTIME_JS = `  if (!window.__xkLog) {
 // The iframe question of a trial page: picks the row's instance, sets the URL,
 // and records what this page shows. logsItself = the page has no answer
 // question (Sim2Real answers inside the interface).
-function trialJs(o: { segment: string; phase: string; page: string; idsField: string; urlField: string; xaiField: string; xaiPage: boolean; logsItself?: boolean; feedback?: boolean }): string {
+// scheduleField: a comma list of 1/0 per loop row — whether that row is a
+// with-XAI trial. It sets fwd_row_xai (page 2's display logic reads it) and,
+// with noXaiUrlField, picks the URL without the explanation on 0 rows.
+function trialJs(o: { segment: string; phase: string; page: string; idsField: string; urlField: string; xaiField: string; xaiPage: boolean; logsItself?: boolean; feedback?: boolean; scheduleField?: string; noXaiUrlField?: string }): string {
   const feedback = o.feedback
     ? `
   var ai = String(ED.getEmbeddedData('ai_prediction') || '');
@@ -329,15 +335,19 @@ ${RUNTIME_JS}
   var row = parseInt("${LOOP_ROW}", 10) || 1;
   var ids = String(ED.getEmbeddedData('${o.idsField}') || '').split(',').filter(function(s) { return s !== ''; });
   var id = ids.length ? ids[(row - 1) % ids.length] : String(row - 1);
-  var urls = String(ED.getEmbeddedData('${o.urlField}') || '').split('||');
+${o.scheduleField
+    ? `  var on = String(ED.getEmbeddedData('${o.scheduleField}') || '').split(',')[row - 1] !== '0' && ED.getEmbeddedData('${o.xaiField}') !== 'none';
+  ED.setEmbeddedData('fwd_row_xai', on ? '1' : '0');`
+    : `  var on = true;`}
+  var urls = String(ED.getEmbeddedData(${o.noXaiUrlField ? `on ? '${o.urlField}' : '${o.noXaiUrlField}'` : `'${o.urlField}'`}) || '').split('||');
   var variant = (row - 1) % urls.length;
   var url = urls[variant].split('${ID_TOKEN}').join(encodeURIComponent(id));
   var f = qc.querySelector('iframe');
   if (f && url) f.src = url;
   var n = qc.querySelectorAll('.xk-row');
   for (var i = 0; i < n.length; i++) n[i].textContent = row;
-  var xai = ${o.xaiPage ? "ED.getEmbeddedData('" + o.xaiField + "') !== 'none' ? 1 : 0" : "0"};
-  window.__xk = { segment: '${o.segment}', phase: '${o.phase}', page: '${o.page}', row: row, instanceId: id, xai: xai, variant: urls.length > 1 ? variant : undefined, t0: Date.now() };
+  var xai = ${o.xaiPage ? "on && ED.getEmbeddedData('" + o.xaiField + "') !== 'none' ? 1 : 0" : "0"};
+  window.__xk = { segment: '${o.segment}', phase: '${o.phase}', page: '${o.page}', row: row, instanceId: id, xai: xai, testedXai: ${o.scheduleField ? "on ? 1 : 0" : "undefined"}, variant: urls.length > 1 ? variant : undefined, t0: Date.now() };
   ED.setEmbeddedData('current_instance', id);${feedback}
 });${unload}`;
 }
@@ -412,7 +422,10 @@ export function buildSurvey(a: Answers): Survey {
   const K = cells.length;
   const sfx = (k: number) => (K > 1 ? `_${k + 1}` : "");
   const split = trialSplit(a);
-  const testedWithin = within.some((iv) => iv.factor === "tested_xai") && split.testing > 1;
+  // CoXAM-style designs: no training phase; every trial is a forward-simulation
+  // trial with feedback (estimate without, then with the explanation, then the AI's answer).
+  const forward = hasNoTrainingPhase(a);
+  const testedWithin = !forward && within.some((iv) => iv.factor === "tested_xai") && split.testing > 1;
   const counts = {
     training: split.training,
     testing: split.testing,
@@ -471,6 +484,7 @@ export function buildSurvey(a: Answers): Survey {
       ...(counts.split ? [[`test_noxai_ids${s}`, c.test2Ids.join(",")] as [string, string]] : []),
       [`url_tutorial_basic${s}`, c.urls.tutorial_basic], [`url_tutorial${s}`, c.urls.tutorial],
       [`url_train_noxai${s}`, c.urls.train_noxai], [`url_train_xai${s}`, c.urls.train_xai], [`url_feedback${s}`, c.urls.feedback],
+      ...(forward ? [[`url_feedback_noxai${s}`, c.urls.feedback_noxai] as [string, string]] : []),
       [`url_test${s}`, c.urls.test], ...(counts.split ? [[`url_test_noxai${s}`, c.urls.test_noxai] as [string, string]] : []),
     ];
   };
@@ -489,6 +503,7 @@ export function buildSurvey(a: Answers): Survey {
     ["option1", "Type 1"], ["option2", "Type 2"],
     ["numTrain", String(counts.training)], ["numTest", String(counts.testing)],
     ["current_instance", ""], ["ai_prediction", ""], ["pred_noxai", ""], ["pred_xai", ""], ["pred_test", ""],
+    ...(forward ? [["fwd_row_xai", ""] as [string, string], ...cells.map((_, k) => [`fwd_schedule${sfx(k)}`, ""] as [string, string])] : []),
     ["trial_log", "[]"],
   );
   const flow: SFlowEl[] = [{ kind: "embedded", fields: declared }];
@@ -529,6 +544,7 @@ export function buildSurvey(a: Answers): Survey {
       text(
         `<h3>How the study works</h3>` +
           `<p>Each case shows the attribute values of one data instance. Your task is to estimate what the AI system predicts for it, as <strong>${OPTION1}</strong> or <strong>${OPTION2}</strong>.</p>` +
+          (forward ? `<p>For each of the ${counts.testing} case${counts.testing === 1 ? "" : "s"} you will estimate the AI's prediction without the explanation, on some cases re-estimate it with the explanation, and then see the AI's answer.</p>` : "") +
           (counts.training ? `<p>You will first practise on ${counts.training} training case${counts.training === 1 ? "" : "s"} with feedback, then answer ${counts.testing} testing case${counts.testing === 1 ? "" : "s"} without feedback.</p>` : "") +
           `<p>Below is an example of the interface.</p>` + iframe(),
         { tag: "tutorial_basic", js: trialJs({ segment: "", phase: "tutorial", page: "basic", idsField: `train_ids${sfx(0)}`, urlField: `url_tutorial_basic${sfx(0)}`, xaiField: `xaiType${sfx(0)}`, xaiPage: false }) },
@@ -569,12 +585,12 @@ export function buildSurvey(a: Answers): Survey {
   function trialPage(o: {
     title: string; prompt: string; segment: string; phase: string; page: string;
     idsField: string; urlField: string; xaiField: string; xaiPage: boolean;
-    tag: string; answerKey: string; clear?: string; displayIf?: SCond;
+    tag: string; answerKey: string; clear?: string; displayIf?: SCond; scheduleField?: string;
   }): SQuestion[] {
     const qs: SQuestion[] = [
       text(`<h3>${o.title}</h3>` + iframe(), {
         tag: o.tag, displayIf: o.displayIf,
-        js: trialJs({ segment: o.segment, phase: o.phase, page: o.page, idsField: o.idsField, urlField: o.urlField, xaiField: o.xaiField, xaiPage: o.xaiPage, logsItself: sim2real }),
+        js: trialJs({ segment: o.segment, phase: o.phase, page: o.page, idsField: o.idsField, urlField: o.urlField, xaiField: o.xaiField, xaiPage: o.xaiPage, logsItself: sim2real, scheduleField: o.scheduleField }),
       }),
     ];
     if (!sim2real) {
@@ -584,29 +600,61 @@ export function buildSurvey(a: Answers): Survey {
     return qs;
   }
 
+  // A trial with feedback: estimate without the explanation, re-estimate with
+  // it (skipped for the None condition), then the AI's answer.
+  // With scheduleField (CoXAM forward session), rows marked 0 are without-XAI
+  // trials: page 2 is skipped and the feedback hides the explanation.
+  function feedbackTrialPages(k: number, o: { phase: string; caseLabel: string; n: number; idsField: string; tag: string; scheduleField?: string }): SQuestion[] {
+    const s = sfx(k);
+    const common = { segment: String(k + 1), phase: o.phase, idsField: o.idsField, xaiField: `xaiType${s}`, scheduleField: o.scheduleField };
+    const page2If: SCond = o.scheduleField ? { field: "fwd_row_xai", op: "EqualTo", value: "1" } : { field: `xaiType${s}`, op: "NotEqualTo", value: "none" };
+    const title = `${o.caseLabel} <span class="xk-row"></span> of ${o.n}`;
+    if (sim2real) return trialPage({ ...common, title, prompt: "", page: "trial", urlField: `url_feedback${s}`, xaiPage: true, tag: `${o.tag}${s}`, answerKey: "pred_xai" });
+    return [
+      ...trialPage({ ...common, title: `${title}: No Explanation`, prompt: "Estimate the AI system's prediction", page: "noxai", urlField: `url_train_noxai${s}`, xaiPage: false, tag: `${o.tag}_noxai${s}`, answerKey: "pred_noxai", clear: "pred_xai" }),
+      ...trialPage({ ...common, title: `${title}: With Explanation`, prompt: "Re-estimate the AI system's prediction using the explanation", page: "xai", urlField: `url_train_xai${s}`, xaiPage: true, tag: `${o.tag}_xai${s}`, answerKey: "pred_xai", displayIf: page2If }),
+      text(`<h3>${title}: Review the Correct Answer</h3><div class="xk-feedback"></div>` + iframe(), {
+        tag: `${o.tag}_feedback${s}`,
+        js: trialJs({ ...common, page: "feedback", urlField: `url_feedback${s}`, noXaiUrlField: o.scheduleField ? `url_feedback_noxai${s}` : undefined, xaiPage: true, feedback: true }),
+      }),
+      timer(`${o.tag}_feedback${s}_time`),
+    ];
+  }
+
   function trainingFlow(k: number): SFlowEl[] {
     if (!counts.training) return [];
-    const s = sfx(k), seg = String(k + 1), lbl = K > 1 ? ` (${cells[k].label})` : "";
+    const s = sfx(k), lbl = K > 1 ? ` (${cells[k].label})` : "";
     const intro = mkBlock(`Training Introduction${lbl}`, [
       text(`<h3>Training session</h3><p>You will see ${counts.training} case${counts.training === 1 ? "" : "s"}. After each one you will get feedback on whether your estimate matched the AI. Use it to learn how the AI decides.</p>`, { tag: `train_intro${s}` }),
     ]);
-    const common = { segment: seg, phase: "training", idsField: `train_ids${s}`, xaiField: `xaiType${s}` };
-    const qs: SQuestion[] = sim2real
-      ? trialPage({ ...common, title: `Training case <span class="xk-row"></span> of ${counts.training}`, prompt: "", page: "trial", urlField: `url_feedback${s}`, xaiPage: true, tag: `train${s}`, answerKey: "pred_xai" })
-      : [
-          ...trialPage({ ...common, title: `Training case <span class="xk-row"></span> of ${counts.training}: No Explanation`, prompt: "Estimate the AI system's prediction", page: "noxai", urlField: `url_train_noxai${s}`, xaiPage: false, tag: `train_noxai${s}`, answerKey: "pred_noxai", clear: "pred_xai" }),
-          ...trialPage({ ...common, title: `Training case <span class="xk-row"></span> of ${counts.training}: With Explanation`, prompt: "Re-estimate the AI system's prediction using the explanation", page: "xai", urlField: `url_train_xai${s}`, xaiPage: true, tag: `train_xai${s}`, answerKey: "pred_xai", displayIf: { field: `xaiType${s}`, op: "NotEqualTo", value: "none" } }),
-          text(`<h3>Training case <span class="xk-row"></span> of ${counts.training}: Review the Correct Answer</h3><div class="xk-feedback"></div>` + iframe(), {
-            tag: `train_feedback${s}`,
-            js: trialJs({ ...common, page: "feedback", urlField: `url_feedback${s}`, xaiPage: true, feedback: true }),
-          }),
-          timer(`train_feedback${s}_time`),
-        ];
+    const qs = feedbackTrialPages(k, { phase: "training", caseLabel: "Training case", n: counts.training, idsField: `train_ids${s}`, tag: "train" });
     const loop = mkBlock(`Training Session${lbl}`, qs, counts.training);
     return [blockEl(intro), blockEl(loop)];
   }
 
+  // CoXAM-style forward session: every trial gives feedback, no separate testing.
+  function forwardFlow(k: number): SFlowEl[] {
+    if (!counts.testing) return [];
+    const s = sfx(k), lbl = K > 1 ? ` (${cells[k].label})` : "";
+    const n = counts.testing, sched = `fwd_schedule${s}`;
+    // Half the rows (rounded up) are with-XAI trials, shuffled per participant,
+    // as in the summative study CoXAM was fitted on.
+    const scheduleJs = `Qualtrics.SurveyEngine.addOnload(function() {
+  var n = ${n}, a = [];
+  for (var i = 0; i < n; i++) a.push(i < Math.ceil(n / 2) ? 1 : 0);
+  for (var j = n - 1; j > 0; j--) { var r = Math.floor(Math.random() * (j + 1)), t = a[j]; a[j] = a[r]; a[r] = t; }
+  Qualtrics.SurveyEngine.setEmbeddedData('${sched}', a.join(','));
+});`;
+    const intro = mkBlock(`Forward Session Introduction${lbl}`, [
+      text(`<h3>Forward simulation session</h3><p>You will see ${n} case${n === 1 ? "" : "s"}. For each, estimate the AI's prediction first without the explanation; on some cases you will then see the explanation and can re-estimate. You will then see the AI's answer. Use it to learn how the AI decides.</p>`, { tag: `fwd_intro${s}`, js: scheduleJs }),
+    ]);
+    const qs = feedbackTrialPages(k, { phase: "forward", caseLabel: "Case", n, idsField: `test_ids${s}`, tag: "fwd", scheduleField: sched });
+    const loop = mkBlock(`Forward Session${lbl}`, qs, counts.testing);
+    return [blockEl(intro), blockEl(loop)];
+  }
+
   function testingFlow(k: number): SFlowEl[] {
+    if (forward) return forwardFlow(k);
     if (!counts.testing) return [];
     const s = sfx(k), seg = String(k + 1), lbl = K > 1 ? ` (${cells[k].label})` : "";
     const intro = mkBlock(`Testing Introduction${lbl}`, [
