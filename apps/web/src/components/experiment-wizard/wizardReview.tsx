@@ -278,16 +278,16 @@ export function ReviewPage({ answers, onJump }: { answers: Answers; onJump: (id:
         {(() => {
           const s = buildSurvey(a);
           const qs = s.blocks.flatMap((b) => b.questions);
-          const trials = qs.filter((q) => q.meta?.kind === "confidence").length;
-          const hasRandomizer = s.flow.some((f) => f.kind === "randomizer");
+          const trials = s.trials;
+          const hasRandomizer = s.groups > 1;
           return (
             <section className="border-t border-neutral-200 pt-6">
               <div className="mb-2 flex items-center gap-2">
                 <h2 className="text-lg font-semibold text-neutral-900">Generated survey (Qualtrics)</h2>
               </div>
               <p className="text-[15px] text-neutral-700" style={{ fontFamily: "ui-sans-serif, system-ui" }}>
-                {s.blocks.length} block{s.blocks.length === 1 ? "" : "s"} (incl. welcome &amp; consent) · {qs.length} question{qs.length === 1 ? "" : "s"} · {trials} trial{trials === 1 ? "" : "s"}
-                {hasRandomizer ? " · one apparatus shown at random" : ""}
+                {s.blocks.length} block{s.blocks.length === 1 ? "" : "s"} (incl. welcome &amp; consent) · {qs.length} question{qs.length === 1 ? "" : "s"} · {trials} trial{trials === 1 ? "" : "s"} per participant
+                {hasRandomizer ? ` · participants evenly assigned to ${s.groups} groups` : ""}
               </p>
               {s.blocks.length ? (
                 <ol className="mt-2 space-y-0.5 text-[15px] text-neutral-800">
@@ -297,7 +297,7 @@ export function ReviewPage({ answers, onJump }: { answers: Answers; onJump: (id:
                 </ol>
               ) : <REmpty />}
               <p className="mt-3 text-xs text-neutral-400" style={{ fontFamily: "ui-sans-serif, system-ui" }}>
-                Starts with a welcome &amp; consent block, then the apparatus trials (built from the Apparatus page). Each trial embeds the study interface for one instance ID (looping through the IDs you set per apparatus) followed by a prediction and a confidence question. {hasRandomizer ? "With more than one apparatus, each participant is shown one at random. " : ""}Export <strong>Qualtrics (.qsf)</strong> above, then in Qualtrics choose <em>Create project → Survey → Import a QSF file</em>.
+                Blocks follow the Procedure page (or intro → consent → tutorial → screening → training → testing → post-task → demographics). Training and testing are Loop &amp; Merge blocks with one row per trial, using the counts from the Study Design; each trial embeds the study interface for one instance and asks for a prediction. Test trials hide the AI prediction and give no feedback. {hasRandomizer ? "A balanced randomizer assigns each participant to one between-subjects group. " : ""}Export <strong>Qualtrics (.qsf)</strong> above, then in Qualtrics choose <em>Create project → Survey → Import a QSF file</em>.
               </p>
             </section>
           );
