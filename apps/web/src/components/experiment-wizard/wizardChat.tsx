@@ -257,7 +257,11 @@ export interface ChatMsg {
   content: string;
 }
 
-export function ChatPanel({ messages, setMessages, allowedFields, context, onApplyUpdates }: { messages: ChatMsg[]; setMessages: React.Dispatch<React.SetStateAction<ChatMsg[]>>; allowedFields: string[]; context: string; onApplyUpdates: (p: ApplyPayload) => void }) {
+// Sent by the User Model page's "Suggest for my study" button.
+export const HELP_CHOOSE_PROMPT =
+  "Suggest for my study: based on my research question and study design, pick the user model and set its cognitive parameters, and briefly tell me why.";
+
+export function ChatPanel({ messages, setMessages, allowedFields, context, onApplyUpdates, queuedPrompt, onQueuedSent }: { messages: ChatMsg[]; setMessages: React.Dispatch<React.SetStateAction<ChatMsg[]>>; allowedFields: string[]; context: string; onApplyUpdates: (p: ApplyPayload) => void; queuedPrompt?: string; onQueuedSent?: () => void }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -283,13 +287,21 @@ export function ChatPanel({ messages, setMessages, allowedFields, context, onApp
   
 const sleep = (ms:any) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  async function send() {
-    const text = input.trim();
-    
+  // A prompt queued from a page button goes out as soon as the chat is free.
+  useEffect(() => {
+    if (!queuedPrompt || loading) return;
+    onQueuedSent?.();
+    send(queuedPrompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedPrompt, loading]);
+
+  async function send(preset?: string) {
+    const text = (preset ?? input).trim();
+
     if (!text || loading) return;
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages(next);
-    setInput("");
+    if (preset === undefined) setInput("");
     setLoading(true);
    
     setMessages((m) => [...m, { role: "assistant", content: "" }]);
@@ -370,7 +382,7 @@ const sleep = (ms:any) => new Promise((resolve) => setTimeout(resolve, ms));
             placeholder="Describe your study…"
             className="max-h-40 flex-1 resize-none overflow-y-auto rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm outline-none focus:border-neutral-400"
           />
-          <button onClick={send} disabled={loading || !input.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white disabled:opacity-40" style={{ backgroundColor: ACCENT }} aria-label="Send">
+          <button onClick={() => send()} disabled={loading || !input.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white disabled:opacity-40" style={{ backgroundColor: ACCENT }} aria-label="Send">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </button>
         </div>

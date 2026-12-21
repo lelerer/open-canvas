@@ -608,7 +608,7 @@ export function ProcedureBody({ page, answers, setAnswer }: { page: Page; answer
   );
 }
 
-export function UserModelBody({ answers, setAnswer }: { answers: Answers; setAnswer: (id: string, v: string) => void }) {
+export function UserModelBody({ answers, setAnswer, onHelpChoose }: { answers: Answers; setAnswer: (id: string, v: string) => void; onHelpChoose?: () => void }) {
   const a = answers;
   const userModels = USER_MODELS.filter((m) => m.category === "Cognitive model");
 
@@ -665,6 +665,11 @@ export function UserModelBody({ answers, setAnswer }: { answers: Answers; setAns
         </InfoTip>
       </h1>
       <p className="mt-1 text-sm text-neutral-400">Pick the model you want to use for your simulated experiment.</p>
+      {onHelpChoose ? (
+        <button type="button" onClick={onHelpChoose} className="mt-3 inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-neutral-50" style={{ color: ACCENT, borderColor: ACCENT }}>
+          <Wand2 className="h-4 w-4" /> Suggest for my study
+        </button>
+      ) : null}
 
       <div className="mt-6 space-y-6">
         <div>

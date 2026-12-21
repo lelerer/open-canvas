@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PAGES, Answers, Page, isPageComplete, totalCells, normalizeIvSpecs, normalizeDvSpecs, normalizeVarSpecs, normalizeProcSpecs, normalizeApparatusList } from "./questions";
 import { ACCENT } from "./wizardUi";
-import { GLOBAL_OPENING, ChatMsg, ApplyPayload, ALL_FILLABLE, applyOneOp, ivAgentOf, buildChatContext, ChatPanel } from "./wizardChat";
+import { GLOBAL_OPENING, ChatMsg, ApplyPayload, ALL_FILLABLE, applyOneOp, ivAgentOf, buildChatContext, ChatPanel, HELP_CHOOSE_PROMPT } from "./wizardChat";
 import { TextBody, ApparatusBody, ProcedureBody, UserModelBody, ResultsBody, clearCachedRunOutcome } from "./wizardPages";
 import { StudyDesignBody } from "./wizardStudyDesign";
 import { ReviewPage } from "./wizardReview";
@@ -37,6 +37,8 @@ export function ExperimentWizard() {
   }, [answers, loaded]);
 
   const page = PAGES[step];
+
+  const [queuedPrompt, setQueuedPrompt] = useState("");
 
   function setAnswer(id: string, v: string) {
     setAnswers((a) => ({ ...a, [id]: v }));
@@ -183,7 +185,7 @@ export function ExperimentWizard() {
               ) : page.kind === "procedure" ? (
                 <ProcedureBody page={page} answers={answers} setAnswer={setAnswer} />
               ) : (
-                <UserModelBody answers={answers} setAnswer={setAnswer} />
+                <UserModelBody answers={answers} setAnswer={setAnswer} onHelpChoose={() => setQueuedPrompt(HELP_CHOOSE_PROMPT)} />
               )}
             </div>
           )}
@@ -217,6 +219,8 @@ export function ExperimentWizard() {
           allowedFields={ALL_FILLABLE}
           context={buildChatContext(page, answers)}
           onApplyUpdates={applyUpdates}
+          queuedPrompt={queuedPrompt}
+          onQueuedSent={() => setQueuedPrompt("")}
         />
       </div>
     </div>
